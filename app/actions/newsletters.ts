@@ -2,11 +2,12 @@
 
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { db } from "@/lib/db"
 import { newsletterCampaigns, newsletterRecipients, newsletterSubscribers } from "@/lib/db/schema"
 import { logActivity, requireManager, requireOperator } from "@/lib/rbac"
 import { sendEmail } from "@/lib/mailer"
-import { renderNewsletter, startCampaign } from "@/lib/newsletter/engine"
+import { renderNewsletter, runNewsletterQueue, startCampaign } from "@/lib/newsletter/engine"
 import { resolveAudience, searchDirectory } from "@/lib/newsletter/audience"
 import { normalizeContent } from "@/lib/newsletter/validate"
 import { EMAIL_RE, type AudienceSelection, type CampaignContent } from "@/lib/newsletter/content"
@@ -154,6 +155,13 @@ export async function scheduleCampaign(id: number, when: string | null): Promise
       const started = await startCampaign(id)
       if (!started) throw new Error("This email is already being sent.")
       await logActivity(actor, `${row.kind}.send`, { entityType: row.kind, entityId: id, target: row.title, details: `${report.final} recipients` })
+      after(async () => {
+        try {
+          await runNewsletterQueue({ budgetMs: 270_000 })
+        } catch (err) {
+          console.error("[newsletters] immediate send failed:", err)
+        }
+      })
     }
     refresh()
     return { ok: true, recipients: report.final }
