@@ -7,7 +7,34 @@ import type { HistoryRow } from "@/lib/newsletter/admin-data"
 import { cn } from "@/lib/utils"
 import { Btn, fmtDate, inputCls, Notice, type Msg } from "./shared"
 
-type RecipientRow = { email: string; name: string; segment: string; status: string; sentAt: string | null }
+type RecipientRow = {
+  email: string
+  name: string
+  segment: string
+  status: string
+  sentAt: string | null
+  openedAt: string | null
+  clickedAt: string | null
+  clickCount: number
+}
+
+type OpenFilter = "all" | "opened" | "not-opened"
+
+function downloadCsv(rows: RecipientRow[], fileName: string) {
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+  const lines = [
+    ["Name", "Email", "Group", "Status", "Opened", "Opened at", "Clicks"].join(","),
+    ...rows.map((r) =>
+      [r.name, r.email, r.segment, r.status, r.openedAt ? "Yes" : "No", r.openedAt ?? "", String(r.clickCount)].map(esc).join(","),
+    ),
+  ]
+  const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }))
+  const a = document.createElement("a")
+  a.href = url
+  a.download = fileName
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 const STATUS_STYLE: Record<string, string> = {
   sending: "bg-amber-100 text-amber-800",
@@ -19,13 +46,20 @@ function RecipientsTable({ id }: { id: number }) {
   const [rows, setRows] = useState<RecipientRow[] | null>(null)
   const [error, setError] = useState("")
   const [filter, setFilter] = useState("")
+  const [openFilter, setOpenFilter] = useState<OpenFilter>("all")
   const [pending, start] = useTransition()
+
+  const openedCount = useMemo(() => rows?.filter((r) => r.openedAt).length ?? 0, [rows])
 
   const visible = useMemo(() => {
     if (!rows) return []
     const q = filter.trim().toLowerCase()
-    return q ? rows.filter((r) => r.email.includes(q) || r.name.toLowerCase().includes(q) || r.status.includes(q)) : rows
-  }, [rows, filter])
+    return rows.filter((r) => {
+      if (openFilter === "opened" && !r.openedAt) return false
+      if (openFilter === "not-opened" && (r.openedAt || r.status !== "sent")) return false
+      return !q || r.email.includes(q) || r.name.toLowerCase().includes(q) || r.status.includes(q)
+    })
+  }, [rows, filter, openFilter])
 
   if (!rows)
     return (
@@ -50,6 +84,36 @@ function RecipientsTable({ id }: { id: number }) {
 
   return (
     <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by opens">
+        {(
+          [
+            ["all", `All (${rows.length.toLocaleString()})`],
+            ["opened", `Opened (${openedCount.toLocaleString()})`],
+            ["not-opened", "Not opened yet"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={openFilter === key}
+            onClick={() => setOpenFilter(key)}
+            className={cn(
+              "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+              openFilter === key ? "border-green bg-green text-primary-foreground" : "border-line bg-card text-body hover:bg-surface",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+        <Btn
+          variant="ghost"
+          className="ml-auto h-8 px-3"
+          disabled={!visible.length}
+          onClick={() => downloadCsv(visible, `email-${id}-${openFilter}.csv`)}
+        >
+          Download CSV
+        </Btn>
+      </div>
       <input className={inputCls} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by name, email or status" aria-label="Filter recipients" />
       <div className="max-h-80 overflow-auto rounded-lg border border-line bg-card">
         <table className="w-full text-left text-sm">
@@ -59,6 +123,8 @@ function RecipientsTable({ id }: { id: number }) {
               <th className="px-3 py-2 font-semibold">Email</th>
               <th className="px-3 py-2 font-semibold">Group</th>
               <th className="px-3 py-2 font-semibold">Status</th>
+              <th className="px-3 py-2 font-semibold">Opened</th>
+              <th className="px-3 py-2 text-right font-semibold">Clicks</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -68,13 +134,24 @@ function RecipientsTable({ id }: { id: number }) {
                 <td className="px-3 py-2 text-body">{r.email}</td>
                 <td className="px-3 py-2 text-muted-2">{r.segment || "—"}</td>
                 <td className="px-3 py-2 capitalize text-body">{r.status}</td>
+                <td className="px-3 py-2">
+                  {r.openedAt ? (
+                    <span className="flex flex-col">
+                      <span className="w-fit rounded-full bg-mint px-2 py-0.5 text-xs font-semibold text-green">Opened</span>
+                      <span className="mt-0.5 text-xs text-muted-2">{fmtDate(r.openedAt)}</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-2">{r.status === "sent" ? "Not yet" : "—"}</span>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums text-body">{r.clickCount || "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-muted-2">
-        Showing {visible.length.toLocaleString()} of {rows.length.toLocaleString()}.
+        Showing {visible.length.toLocaleString()} of {rows.length.toLocaleString()}. Opens are counted when the email&apos;s images load or a link is clicked, so some people who read it with images blocked may show as &quot;Not yet&quot;.
       </p>
     </div>
   )
