@@ -376,4 +376,20 @@ export async function processNewsletterQueue(opts: { budgetMs?: number; maxSends
   return result
 }
 
+let activeRun: Promise<QueueResult> | null = null
+
+/**
+ * Runs the queue unless a run is already in progress in this process, in
+ * which case that run's result is returned. Every trigger (Send button,
+ * background worker, cron) goes through here so they never overlap locally.
+ */
+export function runNewsletterQueue(opts: { budgetMs?: number } = {}): Promise<QueueResult> {
+  if (!activeRun) {
+    activeRun = processNewsletterQueue(opts).finally(() => {
+      activeRun = null
+    })
+  }
+  return activeRun
+}
+
 export const RETRY_LIMIT = MAX_ATTEMPTS
