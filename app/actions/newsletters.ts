@@ -291,12 +291,29 @@ export async function getCampaignRecipients(id: number) {
   try {
     await requireManager()
     const rows = await db
-      .select({ email: newsletterRecipients.email, name: newsletterRecipients.name, segment: newsletterRecipients.segmentLabel, status: newsletterRecipients.status, sentAt: newsletterRecipients.sentAt })
-      .from(newsletterRecipients)
-      .where(eq(newsletterRecipients.campaignId, id))
-      .orderBy(newsletterRecipients.id)
-      .limit(5000)
-    return { ok: true as const, rows: rows.map((r) => ({ ...r, sentAt: r.sentAt?.toISOString() ?? null })) }
+  .select({
+  email: newsletterRecipients.email,
+  name: newsletterRecipients.name,
+  segment: newsletterRecipients.segmentLabel,
+  status: newsletterRecipients.status,
+  sentAt: newsletterRecipients.sentAt,
+  openedAt: newsletterRecipients.openedAt,
+  clickedAt: newsletterRecipients.clickedAt,
+  clickCount: newsletterRecipients.clickCount,
+  })
+  .from(newsletterRecipients)
+  .where(eq(newsletterRecipients.campaignId, id))
+  .orderBy(newsletterRecipients.id)
+  .limit(5000)
+  return {
+  ok: true as const,
+  rows: rows.map((r) => ({
+  ...r,
+  sentAt: r.sentAt?.toISOString() ?? null,
+  openedAt: r.openedAt?.toISOString() ?? null,
+  clickedAt: r.clickedAt?.toISOString() ?? null,
+  })),
+  }
   } catch (err) {
     return fail(err)
   }
