@@ -40,7 +40,7 @@ export default async function InsightDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       <SeoJsonLd subject={articleSubject(article)} />
-      <SiteHeaderServer active="Knowledge" user={user} />
+      <SiteHeaderServer active="Publications" user={user} />
       <main>
         <header className="mx-auto max-w-6xl px-5 pt-10 lg:px-8 lg:pt-14">
           <Link

@@ -39,7 +39,7 @@ const DEFAULT_CORE_PAGES: MenuItem[] = [
   { label: "Apply for Membership", href: "/membership/apply" },
   { label: "Verify Membership", href: "/membership/verify" },
   { label: "Ecosystem", href: "/ecosystem" },
-  { label: "Knowledge Hub", href: "/knowledge" },
+  { label: "Publications", href: "/publications" },
   { label: "Community", href: "/community" },
   { label: "News", href: "/news" },
   { label: "Events", href: "/events" },

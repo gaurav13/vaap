@@ -78,7 +78,7 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
     label: "Publications",
     singular: "Publication",
     description: "Research, reports, and knowledge resources shown in the Knowledge Hub.",
-    revalidate: ["/knowledge", "/"],
+    revalidate: ["/publications", "/"],
     fields: [
       { name: "title", label: "Title", type: "text", required: true },
       { name: "category", label: "Category", type: "select", options: ["Research", "Report", "Whitepaper", "Policy Brief", "Guide"] },
@@ -90,7 +90,7 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
       { name: "published", label: "Published", type: "checkbox" },
     ],
     list: { title: "title", subtitle: "author", badge: "category", flag: "membersOnly" },
-    viewUrl: () => "/knowledge",
+    viewUrl: () => "/publications",
   },
   documents: {
     label: "Documents",

@@ -163,7 +163,7 @@ export async function saveEntity(key: EntityKey, id: number | null, formData: Fo
           type: key === "mediaHighlights" ? "media" : "announcement",
           title: key === "mediaHighlights" ? "New media coverage" : "New publication",
           body: String(values[config.list.title] ?? ""),
-          link: key === "mediaHighlights" ? "/media" : "/knowledge",
+          link: key === "mediaHighlights" ? "/media" : "/publications",
         })
       }
     }

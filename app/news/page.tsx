@@ -21,7 +21,7 @@ export default async function NewsPage() {
     <>
       <SeoJsonLd subject={staticSubjectByPath('/news')} />
     <>
-        <SiteHeaderServer active="Knowledge" user={user} />
+        <SiteHeaderServer active="Publications" user={user} />
       <main>
         <PageHero
           eyebrow="Newsroom"
