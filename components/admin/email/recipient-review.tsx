@@ -85,7 +85,8 @@ export function RecipientReview({
         <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
           <h3 className="text-sm font-semibold text-heading">Why contacts were excluded</h3>
           <ul className="flex flex-col gap-1.5 text-sm text-body">
-            <li>Invalid email address: {ex.invalid}</li>
+            <li>Invalid or test email address: {ex.invalid}</li>
+            <li>Email never verified: {ex.unverified ?? 0}</li>
             {isMarketing && <li>Unsubscribed from newsletters: {ex.unsubscribed}</li>}
             <li>Bounced (undeliverable): {ex.bounced}</li>
             {isMarketing && <li>No marketing consent: {ex.noConsent}</li>}
@@ -93,8 +94,8 @@ export function RecipientReview({
           </ul>
           <p className="mt-auto pt-2 text-xs leading-relaxed text-muted-2">
             {isMarketing
-              ? "Marketing emails skip anyone who unsubscribed or has not consented."
-              : "Service emails reach everyone selected except hard bounces and addresses you excluded."}
+              ? "Marketing emails skip anyone who unsubscribed, has not consented, or never verified their email."
+              : "Service emails skip hard bounces, addresses you excluded, and sign-ups that never verified their email. Paid or approved members are always included."}
           </p>
         </div>
       </div>
