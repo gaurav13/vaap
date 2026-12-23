@@ -20,7 +20,26 @@ export type Contact = {
   plan: string | null
   /** Opted in to VAAP newsletters (counts as marketing consent). */
   subscribed: boolean
+  /** Owns a login account whose email address was confirmed via the verification link. */
+  verified: boolean
   manual?: boolean
+}
+
+const TEST_DOMAINS = /(^|\.)(example\.(com|org|net)|probe-vaap\.org|test|invalid|localhost)$/i
+
+/** Addresses used by automated probes and QA, never real people. */
+export function isTestAddress(email: string) {
+  return TEST_DOMAINS.test(email.split("@")[1] ?? "")
+}
+
+/**
+ * Whether we can trust the address belongs to a real person: they confirmed it
+ * themselves, opted in to the newsletter, or an admin vouched for them by
+ * verifying payment or approving the application. Anything else is an
+ * unconfirmed sign-up (typos, throwaway or spam addresses) and is never emailed.
+ */
+export function isTrustedContact(c: Contact) {
+  return Boolean(c.manual || c.verified || c.subscribed || c.paid || c.approval === "approved")
 }
 
 export type ResolvedRecipient = Contact & { statusLabel: string }
@@ -32,7 +51,7 @@ export type AudienceReport = {
   /** Sum of every group match before de-duplication. */
   matching: number
   duplicates: number
-  excluded: { invalid: number; unsubscribed: number; bounced: number; noConsent: number; manual: number }
+  excluded: { invalid: number; unsubscribed: number; bounced: number; noConsent: number; unverified: number; manual: number }
   excludedTotal: number
   final: number
 }
@@ -77,7 +96,7 @@ function isPaymentConfirmed(app: typeof membershipApplications.$inferSelect) {
  */
 export async function buildDirectory(): Promise<Map<string, Contact>> {
   const now = Date.now()
-  const [apps, memberRows, subs, accounts] = await Promise.all([
+  const [apps, memberRows, subs, accounts, verifiedRows] = await Promise.all([
     db.select().from(membershipApplications).orderBy(desc(membershipApplications.createdAt)),
     db.select().from(members).where(isNull(members.deletedAt)),
     db.select({ email: newsletterSubscribers.email, name: newsletterSubscribers.name }).from(newsletterSubscribers).where(eq(newsletterSubscribers.status, "subscribed")),
@@ -85,8 +104,11 @@ export async function buildDirectory(): Promise<Map<string, Contact>> {
       .select({ email: user.email, name: user.name })
       .from(user)
       .where(and(eq(user.emailVerified, true), ne(user.role, "admin"), ne(user.role, "manager"), ne(user.role, "staff"))),
+    db.select({ email: user.email }).from(user).where(eq(user.emailVerified, true)),
   ])
 
+  const verifiedEmails = new Set(verifiedRows.map((r) => lower(r.email)))
+  const verified = (email: string) => verifiedEmails.has(email)
   const dir = new Map<string, Contact>()
 
   // Latest application per person wins (rows are newest first).
@@ -101,6 +123,7 @@ export async function buildDirectory(): Promise<Map<string, Contact>> {
       approval: app.completed ? (app.status as Approval) : "incomplete",
       plan: app.category,
       subscribed: false,
+      verified: verified(email),
     })
   }
 
@@ -110,10 +133,10 @@ export async function buildDirectory(): Promise<Map<string, Contact>> {
     const prev = dir.get(email)
     if (isIssuedMembership(m)) {
       const current = m.status === "active" && m.goodStanding && (!m.expiresAt || m.expiresAt.getTime() >= now)
-      dir.set(email, { email, name: m.name || prev?.name || "", isMember: true, paid: current, approval: "approved", plan: m.category, subscribed: prev?.subscribed ?? false })
+      dir.set(email, { email, name: m.name || prev?.name || "", isMember: true, paid: current, approval: "approved", plan: m.category, subscribed: prev?.subscribed ?? false, verified: verified(email) })
     } else if (!prev) {
       // Profile saved before applying: a registered member who has not paid yet.
-      dir.set(email, { email, name: m.name, isMember: true, paid: false, approval: "incomplete", plan: m.category, subscribed: false })
+      dir.set(email, { email, name: m.name, isMember: true, paid: false, approval: "incomplete", plan: m.category, subscribed: false, verified: verified(email) })
     }
   }
 
@@ -121,12 +144,12 @@ export async function buildDirectory(): Promise<Map<string, Contact>> {
     const email = lower(s.email)
     const prev = dir.get(email)
     if (prev) prev.subscribed = true
-    else if (email) dir.set(email, { email, name: s.name, isMember: false, paid: false, approval: null, plan: null, subscribed: true })
+    else if (email) dir.set(email, { email, name: s.name, isMember: false, paid: false, approval: null, plan: null, subscribed: true, verified: verified(email) })
   }
 
   for (const a of accounts) {
     const email = lower(a.email)
-    if (email && !dir.has(email)) dir.set(email, { email, name: a.name ?? "", isMember: false, paid: false, approval: null, plan: null, subscribed: false })
+    if (email && !dir.has(email)) dir.set(email, { email, name: a.name ?? "", isMember: false, paid: false, approval: null, plan: null, subscribed: false, verified: true })
   }
 
   return dir
@@ -145,6 +168,11 @@ const planOk = (c: Contact, plans: string[]) => !plans.length || (c.plan != null
 
 export function statusLabel(c: Contact) {
   if (c.manual) return "Added manually"
+  if (!isTrustedContact(c)) return `${baseStatusLabel(c)} · Email not verified`
+  return baseStatusLabel(c)
+}
+
+function baseStatusLabel(c: Contact) {
   if (!c.isMember) return c.subscribed ? "Non-member · Subscriber" : "Non-member · Registered account"
   const approval =
     c.approval === "approved" ? "Approved" : c.approval === "rejected" ? "Rejected" : c.approval === "pending" ? "Pending review" : "Application incomplete"
@@ -200,14 +228,16 @@ export async function resolveAudience(raw: NewsletterAudience, opts: { marketing
     if (!EMAIL_RE.test(email)) continue
     manualAdded++
     matching++
-    if (!picked.has(email)) picked.set(email, dir.get(email) ?? { email, name: "", isMember: false, paid: false, approval: null, plan: null, subscribed: false, manual: true })
+    const known = dir.get(email)
+    picked.set(email, known ? { ...known, manual: true } : { email, name: "", isMember: false, paid: false, approval: null, plan: null, subscribed: false, verified: false, manual: true })
   }
 
-  const excluded = { invalid: invalidManual, unsubscribed: 0, bounced: 0, noConsent: 0, manual: 0 }
+  const excluded = { invalid: invalidManual, unsubscribed: 0, bounced: 0, noConsent: 0, unverified: 0, manual: 0 }
   const recipients: ResolvedRecipient[] = []
   for (const c of picked.values()) {
-    if (!EMAIL_RE.test(c.email)) excluded.invalid++
+    if (!EMAIL_RE.test(c.email) || isTestAddress(c.email)) excluded.invalid++
     else if (exclude.has(c.email)) excluded.manual++
+    else if (!isTrustedContact(c)) excluded.unverified++
     else if (bounced.has(c.email)) excluded.bounced++
     else if (unsubscribed.has(c.email)) excluded.unsubscribed++
     else if (opts.marketing && c.approval === "rejected" && !c.subscribed) excluded.noConsent++

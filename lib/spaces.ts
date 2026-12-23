@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3"
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3"
 import { randomUUID } from "node:crypto"
 
 const FILE_TYPES = new Map([
@@ -155,6 +155,100 @@ export async function uploadProposalDocument(file: { bytes: Uint8Array; contentT
     }),
   )
   return { url: publicSpaceUrl(key), extension, contentType }
+}
+
+// The production nginx proxy rejects request bodies over 1MB, so large files
+// arrive as private chunks and are joined on the server before being stored.
+export const UPLOAD_CHUNK_MAX_BYTES = 950 * 1024
+export const UPLOAD_MAX_CHUNKS = Math.ceil(MAX_DOCUMENT_BYTES / (768 * 1024)) + 1
+
+function chunkKey(ownerId: string, uploadId: string, index: number) {
+  return `upload-chunks/${ownerId}/${uploadId}/${index}`
+}
+
+export async function putUploadChunk(chunk: { ownerId: string; uploadId: string; index: number; bytes: Uint8Array }) {
+  await spacesClient().send(
+    new PutObjectCommand({
+      Bucket: requiredEnv("SPACES_BUCKET"),
+      Key: chunkKey(chunk.ownerId, chunk.uploadId, chunk.index),
+      Body: chunk.bytes,
+      ContentType: "application/octet-stream",
+      ACL: "private",
+    }),
+  )
+}
+
+/** Joins an upload's chunks in order and removes them. Throws when any chunk is missing. */
+export async function takeUploadChunks(upload: { ownerId: string; uploadId: string; total: number }) {
+  const client = spacesClient()
+  const bucket = requiredEnv("SPACES_BUCKET")
+  const keys = Array.from({ length: upload.total }, (_, i) => chunkKey(upload.ownerId, upload.uploadId, i))
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (const key of keys) {
+    let bytes: Uint8Array
+    try {
+      const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+      if (!res.Body) throw new Error("missing")
+      bytes = await res.Body.transformToByteArray()
+    } catch {
+      throw new Error("Part of the file did not arrive. Please try uploading again.")
+    }
+    size += bytes.byteLength
+    if (size > MAX_DOCUMENT_BYTES) throw new Error("File is too large (max 20MB).")
+    parts.push(bytes)
+  }
+  await Promise.allSettled(keys.map((Key) => client.send(new DeleteObjectCommand({ Bucket: bucket, Key }))))
+
+  const joined = new Uint8Array(size)
+  let offset = 0
+  for (const part of parts) {
+    joined.set(part, offset)
+    offset += part.byteLength
+  }
+  return joined
+}
+
+const ZIP_DOCUMENT_EXTENSIONS = new Set(["docx", "xlsx", "pptx"])
+const LEGACY_OFFICE_EXTENSIONS = new Set(["doc", "xls", "ppt"])
+
+function matchesDocumentSignature(extension: string, bytes: Uint8Array) {
+  if (extension === "pdf") return startsWith(bytes, [0x25, 0x50, 0x44, 0x46])
+  if (ZIP_DOCUMENT_EXTENSIONS.has(extension)) return startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])
+  if (LEGACY_OFFICE_EXTENSIONS.has(extension)) return startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])
+  if (extension === "jpg") return startsWith(bytes, [0xff, 0xd8, 0xff])
+  if (extension === "png") return startsWith(bytes, [0x89, 0x50, 0x4e, 0x47])
+  return true
+}
+
+export const ARTICLE_ATTACHMENT_FOLDER = "article-attachments"
+
+/** Stores a document attached to an article (policy paper, report, data sheet). */
+export async function uploadArticleAttachment(file: { bytes: Uint8Array; fileName: string }) {
+  const extension = file.fileName.toLowerCase().split(".").pop() ?? ""
+  if (!DOCUMENT_EXTENSIONS.has(extension)) {
+    throw new Error("Attach a PDF, Word, Excel, PowerPoint, CSV, text, JPG, or PNG file.")
+  }
+  if (file.bytes.byteLength === 0) throw new Error("That file is empty.")
+  if (file.bytes.byteLength > MAX_DOCUMENT_BYTES) throw new Error("File is too large (max 20MB).")
+  if (!matchesDocumentSignature(extension, file.bytes)) {
+    throw new Error(`That file does not look like a real .${extension} file.`)
+  }
+
+  const contentType = EXTENSION_MIME.get(extension) ?? "application/octet-stream"
+  const key = `${ARTICLE_ATTACHMENT_FOLDER}/${randomUUID()}.${extension}`
+  await spacesClient().send(
+    new PutObjectCommand({
+      Bucket: requiredEnv("SPACES_BUCKET"),
+      Key: key,
+      Body: file.bytes,
+      ContentType: contentType,
+      ContentDisposition: extension === "pdf" ? "inline" : "attachment",
+      ACL: "public-read",
+      CacheControl: "public, max-age=31536000",
+    }),
+  )
+  return { url: publicSpaceUrl(key), extension, size: file.bytes.byteLength }
 }
 
 function startsWith(bytes: Uint8Array, signature: number[]) {

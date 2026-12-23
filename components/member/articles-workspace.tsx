@@ -7,6 +7,9 @@ import { saveArticleDraft, submitArticle } from "@/app/actions/articles"
 import { RichTextField } from "@/components/admin/rich-text-editor"
 import { CoverImageField } from "@/components/member/cover-image-field"
 import { postImageUpload } from "@/lib/client-image"
+import { ArticleAttachmentsField } from "@/components/articles/article-attachments-field"
+import { ArticleAttachmentsList } from "@/components/articles/article-attachments-list"
+import type { ArticleAttachment } from "@/lib/article-attachments"
 
 function uploadArticleImage(file: File) {
   return postImageUpload("/api/member/upload", file, { folder: "articles" })
@@ -23,6 +26,7 @@ type Article = {
   image: string | null
   seoTitle: string
   seoDescription: string
+  attachments: ArticleAttachment[]
   status: string
   updatedAt: string
 }
@@ -60,6 +64,7 @@ const EMPTY: Article = {
   image: null,
   seoTitle: "",
   seoDescription: "",
+  attachments: [],
   status: "draft",
   updatedAt: new Date().toISOString(),
 }
@@ -103,6 +108,7 @@ export function ArticlesWorkspace({
         image: editing.image ?? undefined,
         seoTitle: editing.seoTitle,
         seoDescription: editing.seoDescription,
+        attachments: editing.attachments,
       })
       if (!res.ok) {
         setError(res.error)
@@ -227,6 +233,22 @@ export function ArticlesWorkspace({
                 onUploadImage={uploadArticleImage}
                 placeholder="Write your article here, or paste it from Word or Google Docs."
               />
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-sm font-semibold text-heading">Attached documents (optional)</span>
+              {locked ? (
+                editing.attachments.length ? (
+                  <ArticleAttachmentsList attachments={editing.attachments} />
+                ) : (
+                  <p className="text-sm text-muted-2">No documents attached.</p>
+                )
+              ) : (
+                <ArticleAttachmentsField
+                  value={editing.attachments}
+                  onChange={(attachments) => setEditing((prev) => (prev ? { ...prev, attachments } : prev))}
+                />
+              )}
             </div>
 
             <details className="rounded-lg border border-line bg-muted/40 p-4">

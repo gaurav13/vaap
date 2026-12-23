@@ -9,6 +9,7 @@ import { AuthorBox } from "@/components/insights/author-box"
 import { getPublishedArticleBySlug } from "@/app/actions/articles"
 import { getHeaderUser } from "@/lib/header-user"
 import { RichContent } from "@/components/rich-content"
+import { ArticleAttachmentsList } from "@/components/articles/article-attachments-list"
 import { getSiteSettings } from "@/lib/site-settings"
 import { FollowVaap } from "@/components/follow-vaap"
 import { seoMetadata } from "@/lib/seo"
@@ -121,6 +122,12 @@ export default async function InsightDetailPage({ params }: { params: Promise<{ 
 
         <article className="mx-auto max-w-3xl px-5 pb-14 pt-12 lg:px-8 lg:pb-20">
           <RichContent value={article.content} className="mt-6 [&_h2]:mt-10 [&_h3]:mt-8 [&_p]:mb-5" />
+
+          {(article.attachments ?? []).length > 0 && (
+            <div className="mt-10">
+              <ArticleAttachmentsList attachments={article.attachments ?? []} />
+            </div>
+          )}
 
           {tags.length > 0 && (
             <div className="mt-10 flex flex-wrap gap-2 border-t border-line pt-6">

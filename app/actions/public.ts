@@ -471,6 +471,8 @@ export async function submitMembershipApplication(formData: FormData) {
   if (!name || !email) {
     return { ok: false, error: "Name and email are required." }
   }
+  const human = await verifyTurnstile(String(formData.get(CAPTCHA_FIELD) ?? ""), "membership")
+  if (!human.ok) return { ok: false, error: human.error }
   const deliverable = await checkDeliverableEmail(email)
   if (!deliverable.ok) return { ok: false, error: deliverable.error }
 
@@ -526,6 +528,7 @@ export type ApplicationInput = {
   refCode?: string
   // Required for invite-only categories (Academic & Research).
   invitationCode?: string
+  captchaToken?: string
 }
 
 export type IncompleteInput = {
@@ -709,6 +712,8 @@ export async function submitFullApplication(input: ApplicationInput) {
   if (!name || !email) {
     return { ok: false as const, error: "Full name and email address are required." }
   }
+  const human = await verifyTurnstile(input.captchaToken, "membership")
+  if (!human.ok) return { ok: false as const, error: human.error }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false as const, error: "Please enter a valid email address." }
   }

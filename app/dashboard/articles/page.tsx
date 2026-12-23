@@ -32,6 +32,7 @@ export default async function DashboardArticlesPage() {
           image: a.image,
           seoTitle: a.seoTitle,
           seoDescription: a.seoDescription,
+          attachments: a.attachments ?? [],
           status: a.status,
           updatedAt: a.updatedAt.toISOString(),
         }))}

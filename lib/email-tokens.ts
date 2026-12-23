@@ -5,7 +5,7 @@ import crypto from "crypto"
 // HMAC-SHA256 over the payload with BETTER_AUTH_SECRET — nothing is stored,
 // and a tampered or expired token simply fails verification.
 
-export type TokenPurpose = "unsubscribe" | "verify" | "resume" | "rsvp"
+export type TokenPurpose = "unsubscribe" | "verify" | "resume" | "rsvp" | "newsletter"
 
 type Payload = { p: TokenPurpose; e: string; id?: string; t?: string; x: number }
 

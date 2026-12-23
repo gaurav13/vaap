@@ -647,6 +647,7 @@ export const articles = pgTable("articles", {
   excerpt: text("excerpt").notNull().default(""),
   content: text("content").notNull().default(""),
   tags: text("tags").notNull().default(""),
+  attachments: jsonb("attachments").$type<{ url: string; name: string; size: number; extension: string }[]>().notNull().default([]),
   authorId: text("authorId"),
   authorName: text("authorName").notNull().default(""),
   authorRole: text("authorRole").notNull().default(""),
