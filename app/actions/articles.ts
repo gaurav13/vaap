@@ -12,6 +12,7 @@ import { notifyCommunity } from "@/lib/notifications"
 import { queueKnowledgeSync } from "@/lib/ai-assistant/site-sync"
 import { ARTICLE_ATTACHMENT_FOLDER, publicSpaceUrl } from "@/lib/spaces"
 import { sanitizeAttachments } from "@/lib/article-attachments"
+import { ORG_AUTHOR_NAME, ORG_AUTHOR_ROLE } from "@/lib/org-author"
 
 function cleanAttachments(value: unknown) {
   return sanitizeAttachments(value, publicSpaceUrl(`${ARTICLE_ATTACHMENT_FOLDER}/`))
@@ -254,8 +255,8 @@ export async function createAdminArticle(input: {
       tags: input.tags.trim(),
       image: input.image?.trim() || null,
       authorId: me.id,
-      authorName: me.name ?? "",
-      authorRole: me.role,
+      authorName: ORG_AUTHOR_NAME,
+      authorRole: ORG_AUTHOR_ROLE,
       seoTitle: input.seoTitle?.trim() ?? "",
       seoDescription: input.seoDescription?.trim() ?? "",
       attachments,
