@@ -3,20 +3,23 @@ export const NEWS_CATEGORIES = [
   "VAAP Updates",
   "Industry News",
   "Industry Update",
+  "Policy Making",
   "Partnership",
   "Community",
   "Announcement",
   "Education",
 ] as const
 
-export const NEWS_TABS = ["All Updates", "Media Coverage", "VAAP Updates", "Industry News"] as const
+export const NEWS_TABS = ["All Updates", "Media Coverage", "VAAP Updates", "Policy Making", "Industry News"] as const
 export type NewsTab = (typeof NEWS_TABS)[number]
 
 const VAAP_GROUP = new Set(["VAAP Updates", "Announcement", "Community", "Partnership"])
-const INDUSTRY_GROUP = new Set(["Industry News", "Industry Update", "Education", "Insight", "Policy", "Research"])
+const POLICY_GROUP = new Set(["Policy Making", "Policy", "Governance Policies"])
+const INDUSTRY_GROUP = new Set(["Industry News", "Industry Update", "Education", "Insight", "Research"])
 
 export function newsTabFor(item: { category: string; externalUrl: string | null }): NewsTab {
   if (item.category === "Media Coverage") return "Media Coverage"
+  if (POLICY_GROUP.has(item.category)) return "Policy Making"
   if (VAAP_GROUP.has(item.category)) return "VAAP Updates"
   if (INDUSTRY_GROUP.has(item.category)) return "Industry News"
   return item.externalUrl ? "Media Coverage" : "Industry News"
