@@ -26,6 +26,7 @@ import { marked } from "marked"
 import { cleanPastedHtml, plainTextToHtml } from "@/lib/paste-clean"
 import { looksLikeMarkdown } from "@/lib/rich-text-plain"
 import { uploadPageImageFile } from "@/components/admin/upload-image"
+import { EditorTableAndImportTools, isSelectionInTable, TABLE_EDITOR_STYLES } from "@/components/admin/editor-tools"
 
 type Props = {
   name: string
@@ -51,6 +52,8 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, imageUplo
   const [empty, setEmpty] = useState(!defaultValue)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const savedRange = useRef<Range | null>(null)
+  const [inTable, setInTable] = useState(false)
 
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== defaultValue) {
@@ -59,6 +62,26 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, imageUplo
     // Initialize once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  function rememberSelection() {
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount && editorRef.current?.contains(sel.anchorNode)) {
+      savedRange.current = sel.getRangeAt(0).cloneRange()
+      setInTable(isSelectionInTable(editorRef.current, savedRange.current))
+    }
+  }
+
+  function restoreSelection() {
+    const editor = editorRef.current
+    if (!editor) return
+    editor.focus()
+    const range = savedRange.current
+    if (range && editor.contains(range.startContainer)) {
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(range)
+    }
+  }
 
   function sync() {
     const html = editorRef.current?.innerHTML ?? ""
@@ -144,6 +167,20 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, imageUplo
             {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
           </ToolbarButton>
         )}
+        <EditorTableAndImportTools
+          editorRef={editorRef}
+          getRange={() => savedRange.current}
+          restoreSelection={restoreSelection}
+          onChange={() => {
+            sync()
+            rememberSelection()
+          }}
+          inTable={inTable}
+          uploadImage={imageUpload ? uploadPageImageFile : undefined}
+          onBusyChange={onBusyChange}
+          onError={setError}
+          renderButton={ToolbarButton}
+        />
         <span className="mx-1 h-5 w-px bg-line" />
         <ToolbarButton label="Clear formatting" onClick={() => exec("removeFormat")}>
           <Eraser className="size-4" />
@@ -162,12 +199,21 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, imageUplo
           onPaste={(e) => {
             if (insertCleanPaste(e)) sync()
           }}
+          onKeyUp={rememberSelection}
+          onMouseUp={rememberSelection}
+          onBlur={rememberSelection}
           role="textbox"
           aria-multiline="true"
           aria-label="Content editor"
-          className="min-h-40 w-full rounded-b-lg border border-line bg-background px-3.5 py-3 text-sm leading-relaxed text-heading outline-none transition-colors focus:border-green-border focus:ring-2 focus:ring-green/20 [&_a]:text-green [&_a]:underline [&_h2]:mb-2 [&_h2]:mt-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:font-semibold [&_img]:my-3 [&_img]:max-h-80 [&_img]:w-full [&_img]:rounded-lg [&_img]:object-cover [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-6"
+          className={cn(
+            "min-h-40 max-h-[70vh] w-full overflow-y-auto rounded-b-lg border border-line bg-background px-3.5 py-3 text-sm leading-relaxed text-heading outline-none transition-colors focus:border-green-border focus:ring-2 focus:ring-green/20 [&_a]:text-green [&_a]:underline [&_h2]:mb-2 [&_h2]:mt-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:font-semibold [&_img]:my-3 [&_img]:max-h-80 [&_img]:w-full [&_img]:rounded-lg [&_img]:object-cover [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-6",
+            TABLE_EDITOR_STYLES,
+          )}
         />
       </div>
+      <p className="mt-2 text-xs leading-relaxed text-muted-2">
+        Paste from Word or Google Docs, or use the Word import button. Headings, lists, links and tables are kept.
+      </p>
       {imageUpload && (
         <input ref={imageRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={onImage} className="hidden" />
       )}
@@ -246,6 +292,7 @@ export function RichTextField({
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [inTable, setInTable] = useState(false)
 
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== value) {
@@ -267,6 +314,7 @@ export function RichTextField({
     if (sel && sel.rangeCount && editorRef.current?.contains(sel.anchorNode)) {
       savedRange.current = sel.getRangeAt(0).cloneRange()
       setBlock(currentBlockTag())
+      setInTable(isSelectionInTable(editorRef.current, savedRange.current))
     }
   }
 
@@ -437,6 +485,22 @@ export function RichTextField({
             {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
           </ToolbarButton>
         )}
+        {!compact && (
+          <EditorTableAndImportTools
+            editorRef={editorRef}
+            getRange={() => savedRange.current}
+            restoreSelection={restoreSelection}
+            onChange={() => {
+              sync()
+              rememberSelection()
+            }}
+            inTable={inTable}
+            uploadImage={onUploadImage}
+            onBusyChange={setUploading}
+            onError={setError}
+            renderButton={ToolbarButton}
+          />
+        )}
         <span className="mx-1 h-5 w-px bg-line" />
         <ToolbarButton label="Undo (Ctrl+Z)" onClick={() => exec("undo")}>
           <Undo2 className="size-4" />
@@ -479,6 +543,7 @@ export function RichTextField({
             "[&_a]:text-green [&_a]:underline [&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:border-green [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-muted-2",
             "[&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:leading-snug [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:font-semibold",
             "[&_img]:my-4 [&_img]:max-h-[28rem] [&_img]:w-full [&_img]:rounded-lg [&_img]:object-contain [&_li]:mb-1 [&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-6",
+            TABLE_EDITOR_STYLES,
             dragging && "border-green bg-mint/40",
             disabled && "cursor-not-allowed opacity-60",
           )}
@@ -504,8 +569,8 @@ export function RichTextField({
       )}
       {!disabled && !compact && (
         <p className="mt-2 text-xs leading-relaxed text-muted-2">
-          Paste straight from ChatGPT, Word or Google Docs: headings, bold, lists and links are kept, Markdown symbols like ** and
-          # are converted, and fonts and colours are tidied up.{onUploadImage ? " To add a picture, use the image button or drag one into the text." : ""}
+          Paste straight from ChatGPT, Word or Google Docs, or use the Word import button: headings, bold, lists, links and
+          tables are kept, Markdown symbols like ** and # are converted, and fonts and colours are tidied up.{onUploadImage ? " To add a picture, use the image button or drag one into the text." : ""}
         </p>
       )}
     </div>

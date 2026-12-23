@@ -7,7 +7,9 @@ const BLOCK_TAGS = new Set([
   "P", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "LI", "BLOCKQUOTE", "PRE", "HR",
   "DIV", "SECTION", "ARTICLE", "HEADER", "FOOTER", "TABLE", "TBODY", "THEAD", "TFOOT", "TR", "TD", "TH",
 ])
-const OUTPUT_BLOCKS = new Set(["P", "H2", "H3", "H4", "UL", "OL", "BLOCKQUOTE", "PRE", "HR", "IMG"])
+const OUTPUT_BLOCKS = new Set(["P", "H2", "H3", "H4", "UL", "OL", "BLOCKQUOTE", "PRE", "HR", "IMG", "TABLE"])
+const CELL_BLOCKS = new Set(["P", "H2", "H3", "H4"])
+const SPAN_VALUE = /^[2-9]$|^[1-4]\d$/
 const SKIP_TAGS = new Set(["STYLE", "SCRIPT", "META", "LINK", "TITLE", "XML", "HEAD", "NOSCRIPT", "SVG", "BUTTON", "INPUT"])
 
 const BOLD = /font-weight\s*:\s*(bold|bolder|[6-9]00)/i
@@ -130,6 +132,9 @@ function convertNode(node: Node, dest: Node, doc: Document) {
     case "DEL":
       convertChildren(el, make("s"), doc)
       return
+    case "TABLE":
+      convertTable(el, make("table"), doc)
+      return
     case "TR":
       convertChildren(el, make("p"), doc)
       return
@@ -158,6 +163,74 @@ function convertNode(node: Node, dest: Node, doc: Document) {
       convertChildren(el, target, doc)
     }
   }
+}
+
+/** Cells keep their text on separate lines, but not paragraph or heading blocks. */
+function flattenCell(cell: Element, doc: Document) {
+  let needBreak = false
+  for (const kid of Array.from(cell.childNodes)) {
+    if (kid.nodeType === Node.TEXT_NODE) {
+      if (kid.textContent?.trim()) needBreak = true
+      continue
+    }
+    const el = kid as Element
+    if (!CELL_BLOCKS.has(el.tagName)) {
+      needBreak = true
+      continue
+    }
+    if (!el.textContent?.trim() && !el.querySelector("img")) {
+      el.remove()
+      continue
+    }
+    if (needBreak) cell.insertBefore(doc.createElement("br"), el)
+    el.replaceWith(...Array.from(el.childNodes))
+    needBreak = true
+  }
+}
+
+function convertTable(src: Element, table: Element, doc: Document) {
+  const rows = Array.from(src.querySelectorAll("tr")).filter((row) => row.closest("table") === src)
+  const sections: { head: Element | null; body: Element | null } = { head: null, body: null }
+  rows.forEach((row, index) => {
+    const cells = Array.from(row.children).filter((c) => c.tagName === "TD" || c.tagName === "TH")
+    if (!cells.length) return
+    const isHead =
+      !sections.body &&
+      (row.parentElement?.tagName === "THEAD" || (index === 0 && cells.every((c) => c.tagName === "TH")))
+    const section = isHead
+      ? (sections.head ??= table.appendChild(doc.createElement("thead")))
+      : (sections.body ??= table.appendChild(doc.createElement("tbody")))
+    const tr = section.appendChild(doc.createElement("tr"))
+    for (const cell of cells) {
+      const out = tr.appendChild(doc.createElement(isHead ? "th" : "td"))
+      for (const attr of ["colspan", "rowspan"]) {
+        const value = cell.getAttribute(attr)?.trim()
+        if (value && SPAN_VALUE.test(value)) out.setAttribute(attr, value)
+      }
+      convertChildren(cell, out, doc)
+      flattenCell(out, doc)
+    }
+  })
+  let thead = sections.head
+  const tbody = sections.body
+  // Word usually marks the header row with bold text instead of real header cells.
+  const firstRow = tbody?.querySelector("tr")
+  if (!thead && tbody && firstRow && tbody.children.length > 1) {
+    const cells = Array.from(firstRow.children)
+    if (cells.every((c) => !c.textContent?.trim() || isFullyBold(c)) && cells.some((c) => c.textContent?.trim())) {
+      thead = doc.createElement("thead")
+      const tr = thead.appendChild(doc.createElement("tr"))
+      for (const cell of cells) {
+        const th = tr.appendChild(doc.createElement("th"))
+        for (const attr of Array.from(cell.attributes)) th.setAttribute(attr.name, attr.value)
+        while (cell.firstChild) th.appendChild(cell.firstChild)
+      }
+      firstRow.remove()
+      table.insertBefore(thead, tbody)
+    }
+  }
+  if (thead) for (const th of Array.from(thead.querySelectorAll("th"))) unwrapBold(th)
+  if (!table.querySelector("td, th")) table.remove()
 }
 
 function groupWordLists(root: Element, doc: Document) {

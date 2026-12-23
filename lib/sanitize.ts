@@ -11,8 +11,11 @@ export function sanitizeRichText(value: string) {
     allowedTags: [
       "p", "br", "strong", "b", "em", "i", "u", "s", "h2", "h3", "h4",
       "ul", "ol", "li", "blockquote", "a", "img", "hr", "code", "pre", "span",
+      "table", "thead", "tbody", "tr", "th", "td",
     ],
     allowedAttributes: {
+      th: ["colspan", "rowspan"],
+      td: ["colspan", "rowspan"],
       a: ["href", "target", "rel"],
       img: ["src", "alt", "width", "height"],
       span: ["style"],

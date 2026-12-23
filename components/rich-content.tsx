@@ -18,9 +18,11 @@ const BASE =
   "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-sm " +
   "[&_pre]:mb-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-4 [&_pre_code]:bg-transparent [&_pre_code]:p-0 " +
   "[&_img]:my-6 [&_img]:h-auto [&_img]:w-full [&_img]:rounded-xl " +
-  "[&_table]:mb-4 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:text-sm " +
-  "[&_th]:border-b [&_th]:border-line [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_th]:text-heading " +
-  "[&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2"
+  "[&_.rc-table]:my-6 [&_.rc-table]:overflow-x-auto [&_.rc-table]:rounded-lg [&_.rc-table]:border [&_.rc-table]:border-line " +
+  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_table]:leading-relaxed " +
+  "[&_th]:border-b [&_th]:border-line [&_th]:bg-muted [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-left [&_th]:align-top [&_th]:font-semibold [&_th]:text-heading " +
+  "[&_td]:border-b [&_td]:border-line [&_td]:px-4 [&_td]:py-2.5 [&_td]:align-top [&_td_p]:mb-1 [&_th_p]:mb-1 " +
+  "[&_th+th]:border-l [&_td+td]:border-l [&_tbody_tr:last-child>td]:border-b-0"
 
 const SIZES = {
   sm: "text-sm [&_h2]:text-lg [&_h3]:text-base [&_p]:mb-3",
