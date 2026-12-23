@@ -54,6 +54,7 @@ const nextConfig = {
       { source: "/governance/framework", destination: "/governance", permanent: true },
       { source: "/resources", destination: "/publications", permanent: false },
       { source: "/knowledge", destination: "/publications", permanent: true },
+      { source: "/knowledge/:path*", destination: "/publications", permanent: true },
       { source: "/sitemap", destination: "/sitemap.xml", permanent: false },
       { source: "/governance/register", destination: "/voting/results", permanent: true },
   { source: "/voting/register", destination: "/voting/results", permanent: true },
