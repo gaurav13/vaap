@@ -1,4 +1,5 @@
 import { richTextToPlain } from "@/lib/rich-text-plain"
+import { isOrgAuthor } from "@/lib/org-author"
 import Image from "next/image"
 import { Landmark } from "lucide-react"
 import { eq } from "drizzle-orm"
@@ -56,6 +57,27 @@ export async function AuthorBox({
   authorName: string
   authorRole: string
 }) {
+  if (isOrgAuthor(authorRole)) {
+    return (
+      <aside
+        aria-label="About the author"
+        className="flex items-center gap-4 rounded-3xl border border-line bg-gradient-to-r from-card to-mint/60 p-4 shadow-sm sm:gap-6 sm:p-6"
+      >
+        <div className="relative flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-card p-2 ring-1 ring-line sm:h-20 sm:w-36">
+          <Image src="/vaap-logo.png" alt="VAAP logo" fill sizes="144px" className="object-contain p-2" />
+        </div>
+        <span className="hidden h-16 w-px self-center bg-green/40 sm:block" aria-hidden="true" />
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-green">Published by</span>
+          <span className="text-xl font-bold text-heading sm:text-2xl">{authorName}</span>
+          <p className="text-sm leading-relaxed text-body text-pretty sm:text-base">
+            Official publication of the Virtual Assets Alliance of Pakistan.
+          </p>
+        </div>
+      </aside>
+    )
+  }
+
   const profile = await getAuthorProfile(authorId).catch(() => null)
 
   const photo = profile?.staff?.photo || profile?.account?.image || null
