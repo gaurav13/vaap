@@ -112,10 +112,10 @@ export const STATIC_PAGES: StaticPageDef[] = [
     schema: "collection",
   },
   {
-    path: "/knowledge",
-    label: "Knowledge & Resources",
-    title: "Knowledge",
-    description: "Research, guides, and educational resources on virtual assets in Pakistan.",
+    path: "/publications",
+    label: "Publications",
+    title: "Publications: Research, Policy & Guides",
+    description: "Research papers, white papers, policy positions and guides on virtual assets in Pakistan from VAAP.",
     schema: "collection",
   },
   {

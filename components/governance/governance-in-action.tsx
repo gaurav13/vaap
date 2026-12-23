@@ -90,7 +90,7 @@ export function GovernanceDocuments({ documents }: { documents: Doc[] }) {
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-green">Governance Documents</h3>
             <Link
-              href="/knowledge"
+              href="/publications"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-green transition-colors hover:text-green-hover"
             >
               View All <ArrowRight className="size-4" />

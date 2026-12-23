@@ -27,7 +27,7 @@ export default async function MediaPage() {
 
   return (
     <>
-      <SiteHeaderServer active="Knowledge" user={user} />
+      <SiteHeaderServer active="Publications" user={user} />
       <main>
         <PageHero
           eyebrow="Media"

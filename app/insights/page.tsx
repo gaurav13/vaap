@@ -21,7 +21,7 @@ export default async function InsightsPage() {
     <>
       <SeoJsonLd subject={staticSubjectByPath('/insights')} />
     <>
-      <SiteHeaderServer active="Knowledge" user={user} />
+      <SiteHeaderServer active="Publications" user={user} />
       <main>
         <PageHero
           eyebrow="Insights"

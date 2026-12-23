@@ -16,7 +16,7 @@ const NAV: { label: string; href: string }[] = [
   { label: "Working Groups", href: "/working-groups" },
   { label: "Membership", href: "/membership" },
   { label: "Ecosystem", href: "/ecosystem" },
-  { label: "Knowledge", href: "/knowledge" },
+  { label: "Publications", href: "/publications" },
   { label: "Media & Events", href: "/events" },
   { label: "Community", href: "/community" },
   { label: "Contact", href: "/contact" },

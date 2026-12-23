@@ -9,7 +9,7 @@ export type CoreRoute = { label: string; href: string }
 
 const LABEL_OVERRIDES: Record<string, string> = {
   "/": "Home",
-  "/knowledge": "Knowledge Hub",
+  "/publications": "Publications",
   "/membership/verify": "Verify Membership",
   "/membership/apply": "Apply for Membership",
   "/voting/active": "Active Votes",
