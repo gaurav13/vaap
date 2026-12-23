@@ -4,12 +4,41 @@ import { db } from "@/lib/db"
 import { articles, articleApprovals, notifications } from "@/lib/db/schema"
 import { getSession } from "@/lib/session"
 import { can } from "@/lib/permissions"
-import { logActivity, requireSuperAdmin, saveRevision } from "@/lib/rbac"
+import { logActivity, requireSuperAdmin, saveRevision, type AdminActor } from "@/lib/rbac"
 import { and, desc, eq, inArray, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { formatAlertDate, sendAdminAlert } from "@/lib/admin-alerts"
 import { notifyCommunity } from "@/lib/notifications"
 import { queueKnowledgeSync } from "@/lib/ai-assistant/site-sync"
+import { ARTICLE_ATTACHMENT_FOLDER, publicSpaceUrl } from "@/lib/spaces"
+import { sanitizeAttachments } from "@/lib/article-attachments"
+
+function cleanAttachments(value: unknown) {
+  return sanitizeAttachments(value, publicSpaceUrl(`${ARTICLE_ATTACHMENT_FOLDER}/`))
+}
+
+type ArticleRow = typeof articles.$inferSelect
+
+function toAdminArticle(row: ArticleRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    slug: row.slug,
+    category: row.category,
+    excerpt: row.excerpt,
+    content: row.content,
+    tags: row.tags,
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    attachments: row.attachments ?? [],
+    authorName: row.authorName,
+    authorRole: row.authorRole,
+    image: row.image,
+    status: row.status,
+    updatedAt: row.updatedAt.toISOString(),
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+  }
+}
 
 function slugify(input: string): string {
   return input
@@ -76,11 +105,13 @@ export async function saveArticleDraft(input: {
   image?: string
   seoTitle?: string
   seoDescription?: string
+  attachments?: unknown
 }) {
   const me = await requireAuthor()
   const title = input.title.trim()
   if (!title) return { ok: false as const, error: "Title is required." }
   if (!input.content.trim()) return { ok: false as const, error: "Content cannot be empty." }
+  const attachments = cleanAttachments(input.attachments)
 
   if (input.id) {
     const [existing] = await db.select().from(articles).where(eq(articles.id, input.id)).limit(1)
@@ -102,6 +133,7 @@ export async function saveArticleDraft(input: {
         image: input.image?.trim() || null,
         seoTitle: input.seoTitle?.trim() ?? "",
         seoDescription: input.seoDescription?.trim() ?? "",
+        attachments,
         updatedAt: new Date(),
       })
       .where(eq(articles.id, input.id))
@@ -132,6 +164,7 @@ export async function saveArticleDraft(input: {
       authorRole: me.role,
       seoTitle: input.seoTitle?.trim() ?? "",
       seoDescription: input.seoDescription?.trim() ?? "",
+      attachments,
       status: "draft",
     })
     .returning({ id: articles.id })
@@ -196,12 +229,16 @@ export async function createAdminArticle(input: {
   content: string
   tags: string
   image?: string
+  seoTitle?: string
+  seoDescription?: string
+  attachments?: unknown
   published: boolean
 }) {
   const me = await requirePublisher()
   const title = input.title.trim()
   if (!title) return { ok: false as const, error: "Title is required." }
   if (!input.content.trim()) return { ok: false as const, error: "Content cannot be empty." }
+  const attachments = cleanAttachments(input.attachments)
 
   const slug = await uniqueSlug(title)
   const published = input.published
@@ -219,6 +256,9 @@ export async function createAdminArticle(input: {
       authorId: me.id,
       authorName: me.name ?? "",
       authorRole: me.role,
+      seoTitle: input.seoTitle?.trim() ?? "",
+      seoDescription: input.seoDescription?.trim() ?? "",
+      attachments,
       status: published ? "published" : "approved",
       publishedAt: published ? now : null,
     })
@@ -247,23 +287,62 @@ export async function createAdminArticle(input: {
     revalidatePath(`/insights/${slug}`)
     revalidatePath("/")
   }
-  return {
-    ok: true as const,
-    article: {
-      id: created.id,
-      title: created.title,
-      slug: created.slug,
-      category: created.category,
-      excerpt: created.excerpt,
-      content: created.content,
-      authorName: created.authorName,
-      authorRole: created.authorRole,
-      image: created.image,
-      status: created.status,
-      updatedAt: created.updatedAt.toISOString(),
-      publishedAt: created.publishedAt ? created.publishedAt.toISOString() : null,
-    },
+  return { ok: true as const, article: toAdminArticle(created) }
+}
+
+export async function updateAdminArticle(input: {
+  id: number
+  title: string
+  category: string
+  excerpt: string
+  content: string
+  tags: string
+  image?: string
+  seoTitle?: string
+  seoDescription?: string
+  attachments?: unknown
+}) {
+  const me = await requirePublisher()
+  const title = input.title.trim()
+  if (!title) return { ok: false as const, error: "Title is required." }
+  if (!input.content.trim()) return { ok: false as const, error: "Content cannot be empty." }
+  const [existing] = await db.select().from(articles).where(eq(articles.id, input.id)).limit(1)
+  if (!existing) return { ok: false as const, error: "Article not found." }
+
+  const actor: AdminActor = {
+    id: me.id,
+    name: me.name ?? "",
+    email: me.email ?? "",
+    role: me.role === "admin" ? "admin" : me.role === "manager" ? "manager" : "staff",
   }
+  await saveRevision(actor, "article", existing.id, existing, "update")
+  const [updated] = await db
+    .update(articles)
+    .set({
+      title,
+      category: input.category.trim() || "Insight",
+      excerpt: input.excerpt.trim(),
+      content: input.content,
+      tags: input.tags.trim(),
+      image: input.image?.trim() || null,
+      seoTitle: input.seoTitle?.trim() ?? "",
+      seoDescription: input.seoDescription?.trim() ?? "",
+      attachments: cleanAttachments(input.attachments),
+      updatedAt: new Date(),
+    })
+    .where(eq(articles.id, input.id))
+    .returning()
+  await logActivity(actor, "article.update", { entityType: "article", entityId: existing.id, target: title })
+
+  revalidatePath("/admin/articles")
+  revalidatePath("/dashboard/articles")
+  if (existing.status === "published") {
+    revalidatePath("/insights")
+    revalidatePath(`/insights/${existing.slug}`)
+    revalidatePath("/")
+    queueKnowledgeSync("articles")
+  }
+  return { ok: true as const, article: toAdminArticle(updated) }
 }
 
 export async function getArticleReviewQueue() {

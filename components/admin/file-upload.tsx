@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { Loader2, Upload, X, FileText, LinkIcon } from "lucide-react"
 import { uploadPageImageFile } from "@/components/admin/upload-image"
+import { uploadLargeFile } from "@/lib/chunked-upload"
 
 type Props = {
   name: string
@@ -26,6 +27,7 @@ export function FileUpload({ name, kind, defaultValue = "", required, storage = 
   const [fileName, setFileName] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState(0)
   const [mode, setMode] = useState<"upload" | "url">(
     defaultValue.startsWith("data:") || (folder === "publications" && !defaultValue) ? "upload" : "url",
   )
@@ -43,13 +45,17 @@ export function FileUpload({ name, kind, defaultValue = "", required, storage = 
       setUploading(true)
       onBusyChange?.(true)
       try {
-        const url = await uploadPageImageFile(file, folder)
+        const url =
+          kind === "file"
+            ? (await uploadLargeFile(file, "publication-pdf", setProgress)).url
+            : await uploadPageImageFile(file, folder)
         setValue(url)
         setFileName(file.name)
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Image upload failed.")
+        setError(err instanceof Error ? err.message : "Upload failed.")
       } finally {
         setUploading(false)
+        setProgress(0)
         onBusyChange?.(false)
         if (inputRef.current) inputRef.current.value = ""
       }
@@ -94,7 +100,11 @@ export function FileUpload({ name, kind, defaultValue = "", required, storage = 
               className="inline-flex items-center gap-2 rounded-lg bg-mint px-3.5 py-2 text-sm font-semibold text-green transition-colors hover:bg-green hover:text-white disabled:opacity-60"
             >
               {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-              {uploading ? "Uploading…" : `Choose ${isImage ? "image" : "document"}`}
+              {uploading
+                ? progress > 0
+                  ? `Uploading… ${Math.round(progress * 100)}%`
+                  : "Uploading…"
+                : `Choose ${isImage ? "image" : "document"}`}
             </button>
             {hasValue && (
               <button type="button" onClick={clear} className="inline-flex items-center gap-1 text-xs text-muted-2 hover:text-destructive">
