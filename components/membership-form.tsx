@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { submitMembershipApplication } from "@/app/actions/public"
+import { TurnstileWidget, turnstileSiteKey } from "@/components/turnstile-widget"
 
 const CATEGORIES = [
   "Corporate Members",
@@ -19,13 +20,18 @@ export function MembershipForm() {
   const [pending, startTransition] = useTransition()
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaKey, setCaptchaKey] = useState(0)
+  const captchaMissing = Boolean(turnstileSiteKey) && !captchaToken
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
     const formData = new FormData(e.currentTarget)
+    formData.set("cf-turnstile-response", captchaToken ?? "")
     startTransition(async () => {
       const res = await submitMembershipApplication(formData)
+      setCaptchaKey((k) => k + 1)
       if (!res.ok) {
         setError(res.error ?? "Something went wrong.")
         return
@@ -75,9 +81,13 @@ export function MembershipForm() {
         </Field>
       </div>
 
+      <div className="mt-5">
+        <TurnstileWidget key={captchaKey} action="membership" onToken={setCaptchaToken} />
+      </div>
+
       {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
 
-      <Button type="submit" disabled={pending} size="lg" className="mt-6 w-full sm:w-auto">
+      <Button type="submit" disabled={pending || captchaMissing} size="lg" className="mt-6 w-full sm:w-auto">
         {pending ? "Submitting…" : "Submit Application"}
       </Button>
     </form>

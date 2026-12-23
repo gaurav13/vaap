@@ -54,6 +54,7 @@ import { cardProcessingFee, CARD_FEE_LABEL } from "@/lib/fees"
 import type { PublicPromotion } from "@/lib/promotions-shared"
 import { PromoCountdown } from "@/components/membership/promo-countdown"
 import { PromoFeeCard } from "@/components/membership/promo-price-panel"
+import { TurnstileWidget, turnstileSiteKey } from "@/components/turnstile-widget"
 import QRCode from "qrcode"
 
 const ICONS: Record<string, LucideIcon> = {
@@ -239,6 +240,9 @@ export function ApplyWizard({
   }))
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaKey, setCaptchaKey] = useState(0)
+  const captchaMissing = Boolean(turnstileSiteKey) && !captchaToken
   const [reference, setReference] = useState<string | null>(null)
   const [applicationId, setApplicationId] = useState<number | null>(resume?.applicationId ?? null)
   const [account, setAccount] = useState<{ created: boolean; tempPassword?: string } | null>(null)
@@ -359,8 +363,10 @@ export function ApplyWizard({
       annualFee: selectedPlan.annualFee,
       totalAmount: totalForPlan(selectedPlan),
       refCode: referralCode ?? undefined,
+      captchaToken: captchaToken ?? undefined,
     })
     setSubmitting(false)
+    setCaptchaKey((k) => k + 1)
     if (!result.ok) {
       setError(result.error)
       return
@@ -424,6 +430,13 @@ export function ApplyWizard({
           <StepComplete plan={selectedPlan} email={form.email} reference={reference} account={account} />
         )}
 
+        {step === 3 && turnstileSiteKey && (
+          <div className="mt-8 flex flex-col gap-2">
+            <TurnstileWidget key={captchaKey} action="membership" onToken={setCaptchaToken} />
+            <p className="text-sm text-muted-foreground">Complete the security check to submit your application.</p>
+          </div>
+        )}
+
         {step < 4 && (
           <div className="mt-10 flex items-center justify-between gap-4 border-t border-line pt-6">
             <button
@@ -458,7 +471,7 @@ export function ApplyWizard({
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={submitting}
+                disabled={submitting || captchaMissing}
                 className="inline-flex items-center gap-2 rounded-lg bg-green px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-green-hover disabled:opacity-60"
               >
                 {submitting ? "Submitting…" : "Submit Application"}
