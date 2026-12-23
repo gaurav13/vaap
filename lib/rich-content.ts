@@ -90,8 +90,8 @@ function sanitize(html: string) {
     allowedAttributes: {
       a: ["href", "target", "rel"],
       img: ["src", "alt", "width", "height"],
-      th: ["align"],
-      td: ["align"],
+      th: ["align", "colspan", "rowspan"],
+      td: ["align", "colspan", "rowspan"],
     },
     allowedSchemes: ["http", "https", "mailto", "tel"],
     allowedSchemesByTag: { img: ["https"] },
@@ -125,10 +125,15 @@ function sanitize(html: string) {
 export function renderRichContent(value: string | null | undefined) {
   const source = (value ?? "").trim()
   if (!source) return ""
-  if (!HTML_TAG.test(source)) return sanitize(markdownToHtml(source))
+  if (!HTML_TAG.test(source)) return wrapTables(sanitize(markdownToHtml(source)))
   if (isSimpleHtmlOnly(source)) {
     const text = simpleHtmlToText(source)
-    if (looksLikeMarkdown(text)) return sanitize(markdownToHtml(text))
+    if (looksLikeMarkdown(text)) return wrapTables(sanitize(markdownToHtml(text)))
   }
-  return sanitize(repairHtml(source))
+  return wrapTables(sanitize(repairHtml(source)))
+}
+
+/** Runs on sanitized output, so wide tables scroll sideways on phones instead of breaking the layout. */
+function wrapTables(html: string) {
+  return html.replace(/<table>/g, '<div class="rc-table"><table>').replace(/<\/table>/g, "</table></div>")
 }

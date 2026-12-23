@@ -38,7 +38,7 @@ export function sanitizeNewsletterHtml(html: string) {
   const align = [/^(left|right|center|justify)$/]
   const textStyles = { color: colour, "text-align": align }
   return sanitizeHtml(html, {
-    allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "a", "ul", "ol", "li", "h2", "h3", "h4", "blockquote", "img", "hr", "span", "div", "table", "tbody", "tr", "td", "th"],
+    allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "a", "ul", "ol", "li", "h2", "h3", "h4", "blockquote", "img", "hr", "span", "div", "table", "thead", "tbody", "tr", "td", "th"],
     allowedAttributes: { a: ["href", "title"], img: ["src", "alt", "width", "height"], td: ["colspan", "align"], th: ["colspan", "align"], "*": ["style"] },
     allowedStyles: { "*": textStyles },
     allowedSchemes: ["http", "https", "mailto"],
